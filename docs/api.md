@@ -67,7 +67,7 @@ public, the identities are not.
 
 ---
 
-## POST /join — $0.01 (refundable hold)
+## POST /join: $0.01 (refund claim issued)
 
 **Body**
 

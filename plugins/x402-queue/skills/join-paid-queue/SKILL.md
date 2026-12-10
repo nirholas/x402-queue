@@ -5,13 +5,13 @@ description: Run the x402-queue waitlist server (or call a venue's deployment) t
 
 # x402-queue
 
-x402-queue is a self-hosted waitlist. Viewing queues is free. `POST /join` costs a $0.01 refundable hold and returns, in the 200 body, a signed position token (keep `token`) plus a signed `refundClaim` that matures if the venue never serves you. Position checks are free and can be polled.
+x402-queue is a self-hosted waitlist. Viewing queues is free. `POST /join` costs $0.01 and returns, in the 200 body, a signed position token (keep `token`) plus a signed `refundClaim`, a record of what the venue owes you if it never serves you. The server does not send the refund itself. Position checks are free and can be polled.
 
 Paying is irreversible. Before any paid call, show the user the route, price, network and payTo address from the 402 response, and wait for an explicit yes.
 
 ## Run the service
 
-From a clone (Node 18+):
+From a clone (Node `^22.20.0 || >=24.5.0`):
 
 ```bash
 git clone https://github.com/nirholas/x402-queue

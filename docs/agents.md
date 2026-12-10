@@ -57,9 +57,11 @@ The paid route answers an unpaid request with a `402` whose `accepts` array hold
 | EVM | `base-sepolia` (default) / `base` | USDC `0x036CbD53842c5426634e7929541eC2318f3dCF7e` | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` | EIP-3009 `transferWithAuthorization` — pure client-side signature |
 | Solana | `solana` (default) / `solana-devnet` | USDC `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` | SPL `transferChecked`, signed as a serialized transaction |
 
-Each rail is verified and settled by its own facilitator — no public facilitator
-settles both chains, so the EVM rail defaults to `https://x402.org/facilitator`
-and the Solana rail to `https://facilitator.payai.network` (both overridable).
+Each rail is verified and settled by its own facilitator setting. The EVM rail
+defaults to `https://x402.org/facilitator`, which lists only test networks, and
+the Solana rail to `https://facilitator.payai.network` (both overridable). The
+PayAI facilitator also lists `base`, so `NETWORK=base` with
+`FACILITATOR_URL=https://facilitator.payai.network` is the Base mainnet setup.
 The `X-PAYMENT-RESPONSE` receipt names the rail the payment actually settled on.
 Ignore the entry you can't pay; the server does not care which one you choose.
 

@@ -11,7 +11,7 @@ cd x402-queue
 npm install
 ```
 
-Requirements: Node 18+.
+Requirements: Node `^22.20.0 || >=24.5.0` (the `engines` range in `package.json`).
 
 ## 2. Configure
 
@@ -133,7 +133,7 @@ service resolves that by handing over instruments instead of promises:
 - `position` / `ahead` / `eta` — where you stood at issue time, and the `basis`
   string explaining the arithmetic.
 - `refundClaim` — a signed instrument with its own `claimId`, `amount`, `reason`
-  and `claimableAfter`. It matures on its own; you already hold it.
+  and `claimableAfter`. It is a signed record you already hold. The server never sends the refund itself: `POST /claim` marks it issued and the venue has to move the USDC.
 - `graceMinutes` — how long you have to appear once you are called.
 - `positionUrl` — a ready-made link to your free live status page.
 
@@ -200,11 +200,11 @@ Agent clients build their own transaction and never touch that route.
 
 1. Set `NETWORK=base` (the Solana rail already defaults to mainnet — set
    `SOLANA_NETWORK=devnet` if you want it on devnet instead).
-2. Point `FACILITATOR_URL` at a production facilitator for Base (e.g. Coinbase
-   Developer Platform's x402 facilitator). The Solana rail settles through
-   `SOLANA_FACILITATOR_URL`, which defaults to PayAI's
-   (`https://facilitator.payai.network`) — no public facilitator handles both
-   chains.
+2. Point `FACILITATOR_URL` at a facilitator whose `/supported` lists `base` for
+   x402 v1 `exact`. `https://facilitator.payai.network` does, and it is also the
+   default for the Solana rail (`SOLANA_FACILITATOR_URL`), so one facilitator
+   can serve both. The default `https://x402.org/facilitator` lists only test
+   networks.
 3. Replace the public Solana RPC: set `SOLANA_RPC_URL` to a dedicated endpoint
    (Helius / Triton / QuickNode). The default is rate-limited and will fail
    under load.

@@ -1,20 +1,20 @@
 # x402-queue
 
-> Live waitlist server: pay to join a queue, receive a signed position token, auto-refund if never served
+> Self-hosted TypeScript server that runs live waitlists: agents and people pay $0.01 in USDC on Base or Solana over x402 to join a queue and get a signed position token and refund claim record (no refund is sent by the server).
 
 x402-queue is an open-source repository by nirholas, part of the three.ws ecosystem.
 
 ## Docs
 
-- [README](https://github.com/nirholas/x402-queue/blob/HEAD/README.md): install, usage and reference
-- [Why x402 for this](https://github.com/nirholas/x402-queue/blob/HEAD/README.md#why-x402-for-this)
-- [The pay-now-deliver-later problem, solved](https://github.com/nirholas/x402-queue/blob/HEAD/README.md#the-pay-now-deliver-later-problem-solved)
-- [Quickstart](https://github.com/nirholas/x402-queue/blob/HEAD/README.md#quickstart)
+- [README](https://github.com/nirholas/x402-queue/blob/HEAD/README.md): install, payment rails and their real defaults, configuration, FAQ
+- [Install and run](https://github.com/nirholas/x402-queue/blob/HEAD/README.md#install-and-run)
 - [API](https://github.com/nirholas/x402-queue/blob/HEAD/README.md#api)
 - [How the hold resolves](https://github.com/nirholas/x402-queue/blob/HEAD/README.md#how-the-hold-resolves)
-- [ETA arithmetic](https://github.com/nirholas/x402-queue/blob/HEAD/README.md#eta-arithmetic)
-- [How x402 works](https://github.com/nirholas/x402-queue/blob/HEAD/README.md#how-x402-works)
-- [Real backend / configuration](https://github.com/nirholas/x402-queue/blob/HEAD/README.md#real-backend-configuration)
+- [Payment rails](https://github.com/nirholas/x402-queue/blob/HEAD/README.md#payment-rails)
+- [Configuration](https://github.com/nirholas/x402-queue/blob/HEAD/README.md#configuration)
+- [Human checkout](https://github.com/nirholas/x402-queue/blob/HEAD/README.md#human-checkout)
+- [For AI agents](https://github.com/nirholas/x402-queue/blob/HEAD/README.md#for-ai-agents)
+- [FAQ](https://github.com/nirholas/x402-queue/blob/HEAD/README.md#faq)
 - [AGENTS.md](https://github.com/nirholas/x402-queue/blob/HEAD/AGENTS.md): guidance for coding agents
 - [Full text for LLMs](https://github.com/nirholas/x402-queue/blob/HEAD/llms-full.txt): the README inlined
 

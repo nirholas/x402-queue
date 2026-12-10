@@ -1,6 +1,6 @@
 # x402-queue
 
-Self-hosted live waitlist server payable with x402 micropayments (USDC) — walk-in lists, counters, and service desks that AI agents and humans can join without an app, a phone number, or a text-message loop. Seeing the wait is **free**. Joining costs a $0.01 refundable hold, and the payment returns everything in the 200 body: a **signed queue-position token**, your position and ETA at issue time, and a **signed refund claim** that matures automatically if the venue never serves you. Checking your position is free and pollable forever — you paid once for the place in line, not for the right to look at it.
+Self-hosted live waitlist server payable with x402 micropayments (USDC): walk-in lists, counters, and service desks that AI agents and humans can join without an app, a phone number, or a text-message loop. Seeing the wait is **free**. Joining costs $0.01, and the payment returns everything in the 200 body: a **signed queue-position token**, your position and ETA at issue time, and a **signed refund claim**, a record of what the venue owes you if it never serves you. The server only records refunds; the venue has to send the USDC. Checking your position is free and pollable forever — you paid once for the place in line, not for the right to look at it.
 
 **Base URL**: `https://YOUR-DEPLOYMENT.example.com` (self-hosted — each venue runs its own instance)
 
@@ -67,7 +67,7 @@ The live board for one queue: everyone in order, anonymised to an initial.
 
 Errors: `404 UNKNOWN_QUEUE`.
 
-### POST /join — $0.01 (refundable hold)
+### POST /join: $0.01 (refund claim issued)
 
 Body:
 ```json

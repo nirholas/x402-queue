@@ -173,7 +173,7 @@
   "payment": {
     "protocol": "x402",
     "summary": "Pay in USDC on Base or Solana — your client picks the rail.",
-    "note": "Facilitators are per-rail — no public facilitator settles both chains.",
+    "note": "Facilitators are set per rail. The default Base facilitator (x402.org) lists only test networks; the PayAI facilitator lists base and solana.",
     "rails": [
       {
         "rail": "evm",

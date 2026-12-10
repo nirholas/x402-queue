@@ -1,7 +1,7 @@
 {
   "name": "x402-queue",
   "version": "0.1.0",
-  "description": "Live waitlist server — pay to join a queue, receive a signed position token, auto-refund if never served",
+  "description": "Self-hosted TypeScript Express waitlist server: pay $0.01 USDC over x402 (Base or Solana) to join a queue and get a signed position token and refund claim record",
   "type": "module",
   "license": "Apache-2.0",
   "author": "nirholas <nichxbt@gmail.com>",
@@ -25,7 +25,9 @@
     "queue",
     "waitlist",
     "walk-in",
-    "refundable-hold"
+    "refund-claim",
+    "express",
+    "typescript"
   ],
   "main": "dist/server.js",
   "scripts": {
