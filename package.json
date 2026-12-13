@@ -38,7 +38,7 @@
   },
   "dependencies": {
     "@solana/spl-token": "^0.4.0",
-    "@solana/web3.js": "^1.95.0",
+    "@solana/web3.js": "^3.2.1",
     "@three-ws/x402-payment-modal": "^1.2.1",
     "dotenv": "^18.0.10",
     "express": "^4.22.3",
