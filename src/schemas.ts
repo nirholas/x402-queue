@@ -1,9 +1,10 @@
 /**
  * Per-route request/response schemas published in the x402 402 challenge.
  *
- * The x402scan discovery audit reads `accepts[0].outputSchema.input` and
- * `accepts[0].outputSchema.output` from the *runtime* 402 body, and runtime
- * behaviour is authoritative — so these must not contradict openapi.json.
+ * Each pair is sent as the x402 v2 Bazaar discovery extension
+ * (`extensions.bazaar` in the runtime 402: `info.input` says how to call the
+ * route, `info.output` what the paid 200 returns), and runtime behaviour is
+ * authoritative — so these must not contradict openapi.json.
  * They are generated from `public/openapi.json` ($refs inlined) and keyed
  * exactly like the paywall route map, so they can be spread straight into a
  * route declaration.

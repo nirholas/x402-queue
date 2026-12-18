@@ -14,7 +14,8 @@ An Express service (TypeScript, port 4025) that runs live waitlists over x402. `
 ## Repository layout
 
 - `src/server.ts`: routes, prices (`PRICES`) and the paywall wiring
-- `src/payments.ts`: dual-rail 402 challenge, facilitators, verify before the handler and settle after a `2xx`
+- `src/payments.ts`: dual-rail x402 v2 paywall: 402 challenge, verify before the handler, settle after a `2xx`, release the hold (`res.locals.x402Rollback`) if settlement fails
+- `src/x402.ts`: shared x402 v2 protocol layer (headers, CAIP-2 networks, facilitator, Bazaar extension); copied verbatim across the suite, do not edit here
 - `src/service.ts`: queues, join, position, claim, leave, call-next, serve, no-show (all validation lives here)
 - `src/token.ts`, `src/sign.ts`, `src/store.ts`: position tokens, HMAC signing and the JSON file store
 - `src/schemas.ts`, `src/types.ts`: route schemas published in the 402 (mirror `openapi.json`) and shared types

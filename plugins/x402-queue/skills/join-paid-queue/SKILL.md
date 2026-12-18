@@ -19,7 +19,7 @@ cd x402-queue && npm install
 npm run dev        # tsx src/server.ts, listens on :4025 (PORT overrides)
 ```
 
-Environment (see `.env.example`): `SIGNING_SECRET` (HMAC key for tokens, change it from the example value), `DATA_DIR` (default `data`), `QUEUES_CONFIG` (default `config/queues.json`, defines the venue and queues: `id`, `avgServeMinutes`, `parallelServers`, `maxLength`, `graceMinutes`, `open`). Payment settings: `PAY_TO_ADDRESS` (Base receive address), `SOLANA_PAY_TO_ADDRESS`, `NETWORK` (`base-sepolia` default, or `base`), `SOLANA_NETWORK`, `FACILITATOR_URL`, `PUBLIC_BASE_URL`. Set your own pay-to addresses to be paid yourself. `npm run build` then `npm start` runs the compiled server.
+Environment (see `.env.example`): `SIGNING_SECRET` (HMAC key for tokens, change it from the example value), `DATA_DIR` (default `data`), `QUEUES_CONFIG` (default `config/queues.json`, defines the venue and queues: `id`, `avgServeMinutes`, `parallelServers`, `maxLength`, `graceMinutes`, `open`). Payment settings: `PAY_TO_ADDRESS` (Base receive address), `SOLANA_PAY_TO_ADDRESS`, `NETWORK` (`base-sepolia` default, or `base`; sent to buyers as CAIP-2), `SOLANA_NETWORK` (follows `NETWORK` when unset: Devnet with Base Sepolia, mainnet with Base), `FACILITATOR_URL` (one facilitator for both rails; x402.org on testnets, PayAI on mainnet when unset), `PUBLIC_BASE_URL`. Set your own pay-to addresses to be paid yourself. `npm run build` then `npm start` runs the compiled server.
 
 ## Routes
 
@@ -36,7 +36,7 @@ Environment (see `.env.example`): `SIGNING_SECRET` (HMAC key for tokens, change 
 
 ## Paying
 
-An unpaid request to a paid route returns 402 with an `accepts` array listing both rails (USDC on Base or Solana). Sign the entry your wallet supports and retry with the base64 `X-PAYMENT` header. The settlement receipt is in the `X-PAYMENT-RESPONSE` header. The reference client is `examples/agent-client.ts` (`npm run client`), which uses `x402-fetch` with `PRIVATE_KEY` for a Base Sepolia wallet and `BASE_URL` (default `http://localhost:4025`).
+An unpaid request to a paid route returns 402 with the x402 v2 challenge (base64 in the `PAYMENT-REQUIRED` header and as the JSON body) whose `accepts` array lists both rails (USDC on Base or Solana, CAIP-2 networks). Sign the entry your wallet supports and retry with the base64 `PAYMENT-SIGNATURE` header. The settlement receipt is in the `PAYMENT-RESPONSE` header. The reference client is `examples/agent-client.ts` (`npm run client`), which uses `@x402/fetch` with `PRIVATE_KEY` for a Base Sepolia wallet and `BASE_URL` (default `http://localhost:4025`).
 
 The hold is due back when you were served, left before being called, or the venue missed the quoted ETA by more than `refundIfNotServedMinutes`. It is forfeited only if you were called and did not show (the operator route refuses `no-show` with 409 `GRACE_PERIOD` until `graceMinutes` has elapsed).
 

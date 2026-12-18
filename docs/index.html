@@ -127,9 +127,9 @@ npm run dev   # port 4025, public test defaults, see below</div>
   <div class="flow">
     <div class="step"><b>1 · Request</b><p><code>POST /join</code> with no payment. Server replies <strong>402</strong> with an <code>accepts[]</code> holding <em>both</em> rails: amount, token address and recipient on Base <em>and</em> on Solana.</p></div>
     <div class="arrow">→</div>
-    <div class="step"><b>2 · Pay (your pick)</b><p>Base: sign an EIP-3009 USDC authorization. Solana: sign an SPL <code>transferChecked</code>. Retry with the <code>X-PAYMENT</code> header; that rail's facilitator verifies and settles on the chain you chose.</p></div>
+    <div class="step"><b>2 · Pay (your pick)</b><p>Base: sign an EIP-3009 USDC authorization. Solana: sign an SPL <code>transferChecked</code>. Retry with the <code>PAYMENT-SIGNATURE</code> header; the facilitator verifies it, and settles on the chain you chose.</p></div>
     <div class="arrow">→</div>
-    <div class="step"><b>3 · Artifact</b><p><strong>200</strong> with the signed token and refund claim in the body and a settlement receipt in <code>X-PAYMENT-RESPONSE</code>, naming the rail. Settlement only runs on success.</p></div>
+    <div class="step"><b>3 · Artifact</b><p><strong>200</strong> with the signed token and refund claim in the body and a settlement receipt in <code>PAYMENT-RESPONSE</code>, naming the rail. Settlement only runs on success.</p></div>
   </div>
 
   <h2>Two rails, one price</h2>
@@ -137,32 +137,34 @@ npm run dev   # port 4025, public test defaults, see below</div>
     <div class="rail">
       <h3>USDC on Base (EVM)</h3>
       <dl>
-        <dt>network</dt><dd>base-sepolia (default) · base</dd>
+        <dt>network</dt><dd>eip155:84532 Base Sepolia (default) · eip155:8453 Base</dd>
         <dt>asset</dt><dd>0x036CbD53842c5426634e7929541eC2318f3dCF7e</dd>
         <dt>payTo</dt><dd>0x40252CFDF8B20Ed757D61ff157719F33Ec332402</dd>
         <dt>signature</dt><dd>EIP-3009 transferWithAuthorization</dd>
-        <dt>facilitator</dt><dd>https://x402.org/facilitator</dd>
+        <dt>facilitator</dt><dd>https://x402.org/facilitator (testnets) · https://facilitator.payai.network (mainnet), one for both rails</dd>
       </dl>
     </div>
     <div class="rail">
       <h3>USDC on Solana (SVM)</h3>
       <dl>
-        <dt>network</dt><dd>solana (default) · solana-devnet</dd>
-        <dt>asset</dt><dd>EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v</dd>
+        <dt>network</dt><dd>solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1 Devnet (default, follows Base) · solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp mainnet</dd>
+        <dt>asset</dt><dd>4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU (Devnet) · EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v (mainnet)</dd>
         <dt>payTo</dt><dd>WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW</dd>
         <dt>signature</dt><dd>SPL transferChecked (serialized tx)</dd>
-        <dt>facilitator</dt><dd>https://facilitator.payai.network</dd>
+        <dt>facilitator</dt><dd>https://x402.org/facilitator (testnets) · https://facilitator.payai.network (mainnet), one for both rails</dd>
       </dl>
     </div>
   </div>
 
-  <p style="color:var(--muted);font-size:.9rem;margin-top:14px">Defaults, as the code reads them: the Base rail is the <code>base-sepolia</code> testnet, the Solana rail is <strong>mainnet</strong> (<code>SOLANA_NETWORK=devnet</code> is the only value that switches it), and both receive addresses are public ones of the suite. No refund is ever sent by this server: <code>/claim</code> and <code>/serve</code> only record that the hold is owed back. <code>/call-next</code>, <code>/serve</code> and <code>/no-show</code> have no authentication. Set <code>PAY_TO_ADDRESS</code>, <code>SOLANA_PAY_TO_ADDRESS</code> and <code>SIGNING_SECRET</code> before you expose it. The x402.org facilitator lists only test networks; the PayAI facilitator lists <code>base</code> and <code>solana</code>.</p>
+  <p style="color:var(--muted);font-size:.9rem;margin-top:14px">Defaults, as the code reads them: both rails are testnets (Base Sepolia, and Solana Devnet, which follows <code>NETWORK</code>), and both receive addresses are public ones of the suite. No refund is ever sent by this server: <code>/claim</code> and <code>/serve</code> only record that the hold is owed back. <code>/call-next</code>, <code>/serve</code> and <code>/no-show</code> have no authentication. Set <code>PAY_TO_ADDRESS</code>, <code>SOLANA_PAY_TO_ADDRESS</code> and <code>SIGNING_SECRET</code> before you expose it. One facilitator settles both rails: x402.org on testnets, PayAI on mainnet (<code>FACILITATOR_URL</code> overrides it).</p>
 
   <h2>Quickstart, agent side</h2>
-  <pre class="block">import { wrapFetchWithPayment } from "x402-fetch";
+  <pre class="block">import { x402Client, wrapFetchWithPayment } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
 import { privateKeyToAccount } from "viem/accounts";
 
-const payFetch = wrapFetchWithPayment(fetch, privateKeyToAccount(PRIVATE_KEY));
+const client = new x402Client().register("eip155:*", new ExactEvmScheme(privateKeyToAccount(PRIVATE_KEY)));
+const payFetch = wrapFetchWithPayment(fetch, client);
 
 // seeing the wait is free, no wallet needed
 const { queues } = await fetch("http://localhost:4025/queues").then(r =&gt; r.json());

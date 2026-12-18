@@ -4,8 +4,8 @@ Base URL: your deployment (default `http://localhost:4025`). Machine-readable
 spec: [`openapi.json`](https://github.com/nirholas/x402-queue/blob/main/openapi.json).
 Only one route is paid — joining. Seeing the wait, checking your position,
 claiming your refund and leaving are all free. The paid route returns
-`402 Payment Required` until called with a valid `X-PAYMENT` header, and its
-successful response carries an `X-PAYMENT-RESPONSE` settlement receipt header.
+`402 Payment Required` until called with a valid `PAYMENT-SIGNATURE` header, and its
+successful response carries a `PAYMENT-RESPONSE` settlement receipt header.
 
 ---
 
@@ -235,58 +235,62 @@ Front of house, or your POS integration.
 ## 402 response shape
 
 The paid route answers an unpaid request with a `402` whose `accepts` array
-carries **both payment rails**. Pick one, sign it, retry with `X-PAYMENT`.
+carries **both payment rails**. Pick one, sign it, retry with `PAYMENT-SIGNATURE`.
 
 ```json
 {
-  "x402Version": 1,
-  "error": "X-PAYMENT header is required",
+  "x402Version": 2,
+  "error": "PAYMENT-SIGNATURE header is required",
+  "resource": {
+    "url": "http://localhost:4025/join",
+    "description": "Join a live waitlist with a refundable hold…",
+    "mimeType": "application/json"
+  },
   "accepts": [
     {
       "scheme": "exact",
-      "network": "base-sepolia",
-      "maxAmountRequired": "10000",
-      "resource": "http://localhost:4025/join",
-      "description": "Join a live waitlist with a refundable hold…",
-      "mimeType": "application/json",
-      "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
+      "network": "eip155:84532",
+      "amount": "10000",
       "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+      "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
       "maxTimeoutSeconds": 300,
       "extra": { "name": "USDC", "version": "2" }
     },
     {
       "scheme": "exact",
-      "network": "solana",
-      "maxAmountRequired": "10000",
-      "resource": "http://localhost:4025/join",
-      "description": "Join a live waitlist with a refundable hold…",
-      "mimeType": "application/json",
+      "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+      "amount": "10000",
+      "asset": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
       "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW",
-      "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
       "maxTimeoutSeconds": 300,
-      "extra": { "rpcUrl": "https://api.mainnet-beta.solana.com" }
+      "extra": { "feePayer": "<the facilitator's fee payer>" }
     }
-  ]
+  ],
+  "extensions": { "bazaar": { "info": { "input": { … }, "output": { … } }, "schema": { … } } }
 }
 ```
 
+The same object is sent base64-encoded in the `PAYMENT-REQUIRED` header.
+
 | Field | Meaning |
 |---|---|
-| `network` | `base-sepolia`/`base` = EVM rail; `solana`/`solana-devnet` = SVM rail |
-| `maxAmountRequired` | price in atomic USDC units (6 decimals) — `10000` = $0.01 |
+| `network` | CAIP-2 id. `eip155:84532` (Base Sepolia) / `eip155:8453` (Base) = EVM rail; `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` (Solana Devnet) / `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` (Solana) = SVM rail |
+| `amount` | price in atomic USDC units (6 decimals) |
 | `asset` | USDC contract address (EVM) or SPL mint (Solana) |
 | `payTo` | merchant receive address on that network |
-| `extra` | EVM: the EIP-712 domain to sign against. Solana: the RPC to build against. |
+| `extra` | EVM: the EIP-712 domain to sign against. Solana: `feePayer`, the facilitator account that pays the SOL fee. |
 
-Configure the rails with `NETWORK` / `PAY_TO_ADDRESS` / `FACILITATOR_URL` (EVM)
-and `SOLANA_NETWORK` / `SOLANA_PAY_TO_ADDRESS` / `SOLANA_RPC_URL` /
-`SOLANA_FACILITATOR_URL` (Solana). Each rail settles through its own facilitator
-because no public one handles both chains. Drop an address and that rail is
-omitted from every challenge.
+Configure the rails with `NETWORK` / `PAY_TO_ADDRESS` (EVM) and
+`SOLANA_NETWORK` / `SOLANA_PAY_TO_ADDRESS` (Solana). Solana follows `NETWORK`
+unless set: Devnet next to Base Sepolia, mainnet next to Base. One facilitator
+(`FACILITATOR_URL`; default `https://x402.org/facilitator` on testnets,
+`https://facilitator.payai.network` on mainnet) verifies and settles both rails.
+Drop an address, or use a facilitator that does not settle a network, and that
+rail is omitted from every challenge.
 
 ## Settlement receipt
 
-A successful paid call returns `X-PAYMENT-RESPONSE`: base64 JSON of
+A successful paid call returns `PAYMENT-RESPONSE`: base64 JSON of
 `{ success, transaction, network, payer }`. `network` tells you which rail
 settled. Settlement is deferred until the handler returns `2xx` — an error
 response (e.g. `409 QUEUE_FULL`) never moves funds.

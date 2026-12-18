@@ -29,7 +29,7 @@ curl -si -X POST http://localhost:4025/join \
   -d '{"queue":"dining-room","name":"Ada","party":2}'
 ```
 
-The second call answers `402 Payment Required` with `{"x402Version":1,"error":"X-PAYMENT header is required","accepts":[...]}`. `accepts` has one entry per rail with `maxAmountRequired` (`"10000"` is $0.01 in USDC base units), `asset`, `payTo` and `resource`.
+The second call answers `402 Payment Required` with `{"x402Version":2,"error":"PAYMENT-SIGNATURE header is required","resource":{...},"accepts":[...]}`, and the same object base64-encoded in the `PAYMENT-REQUIRED` header. `accepts` has one entry per rail with a CAIP-2 `network`, `amount` (`"10000"` is $0.01 in USDC atomic units), `asset` and `payTo`.
 
 To run the whole agent flow (watch, join, poll, served) with a funded Base Sepolia wallet, start the server and run this in another terminal. Testnet USDC comes from [faucet.circle.com](https://faucet.circle.com). Open <http://localhost:4025> for the human checkout page.
 
@@ -67,15 +67,15 @@ ETA is `floor(ahead / parallelServers) * avgServeMinutes`, echoed in the artifac
 
 ## Payment rails
 
-Every paid route answers an unpaid request with a `402` whose `accepts[]` has one entry per configured rail, and the client picks one: USDC on Base (EIP-3009 `transferWithAuthorization`) or USDC on Solana (SPL `transferChecked`), retrying with the `X-PAYMENT` header. The server verifies with that rail's facilitator before the handler runs and settles only after the handler returned `2xx`, putting the receipt in `X-PAYMENT-RESPONSE`. A rejected join (`409 QUEUE_FULL`, `409 QUEUE_CLOSED`, missing `name`, unknown queue) is a 4xx and never settles. If settlement fails after the ticket was stored, the ticket is removed and the response is `402`.
+Every paid route answers an unpaid request with a `402` whose `accepts[]` has one entry per configured rail, and the client picks one: USDC on Base (EIP-3009 `transferWithAuthorization`) or USDC on Solana (SPL `transferChecked`), retrying with the `PAYMENT-SIGNATURE` header. The server verifies with the facilitator before the handler runs and settles only after the handler returned `2xx`, putting the receipt in `PAYMENT-RESPONSE`. A rejected join (`409 QUEUE_FULL`, `409 QUEUE_CLOSED`, missing `name`, unknown queue) is a 4xx and never settles. If settlement fails after the ticket was stored, the ticket is removed and the response is `402`.
 
 What the defaults really do (`src/payments.ts`, checked 2026-12-10):
 
-- **Base** defaults to `base-sepolia` (testnet) with the facilitator `https://x402.org/facilitator`. `NETWORK=base` switches to mainnet.
-- **Solana** defaults to **mainnet** (`solana`), with the facilitator `https://facilitator.payai.network`. Only the exact value `SOLANA_NETWORK=devnet` selects `solana-devnet`; any other value, including `mainnet-beta`, means mainnet.
-- A default install therefore offers a testnet Base rail next to a mainnet Solana rail. A client that pays the Solana entry moves real USDC to `SOLANA_PAY_TO_ADDRESS`, which defaults to a public receive address of the suite, not yours. Set both `PAY_TO_ADDRESS` and `SOLANA_PAY_TO_ADDRESS` before you expose the server. The startup banner prints a note while the defaults are active.
-- The two facilitators are not interchangeable. `https://x402.org/facilitator/supported` lists only test networks (Base Sepolia, Solana devnet and a few others). `https://facilitator.payai.network/supported` lists x402 v1 `exact` for `base`, `base-sepolia`, `solana` and `solana-devnet` (and other EVM chains). This server speaks x402 v1, so for Base mainnet set `NETWORK=base` and `FACILITATOR_URL=https://facilitator.payai.network` (or another facilitator whose `/supported` lists `base`). Check `/supported` of the facilitator you choose before going live.
-- The Solana 402 entry carries `extra: { rpcUrl }` and no `extra.feePayer`. x402 1.x SVM clients read the fee payer from `extra.feePayer` (see `dist/cjs/client/index.js` in `x402@1.2.0`, `createTransferTransactionMessage`), and PayAI publishes its fee payer in `/supported`. A stock x402 client may therefore be unable to build a Solana payment from this challenge. The browser checkout builds the transaction through `/api/x402-checkout` instead. Verify your own Solana client on a testnet setup before relying on the rail.
+- **Base** defaults to Base Sepolia (`eip155:84532`, testnet). `NETWORK=base` switches to Base mainnet (`eip155:8453`).
+- **Solana** follows the Base side unless `SOLANA_NETWORK` is set: Solana Devnet (`solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1`) next to Base Sepolia, Solana mainnet (`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`) next to Base. `SOLANA_NETWORK` takes `devnet`, `mainnet-beta` or a CAIP-2 id.
+- One facilitator verifies and settles both rails. Unset, `FACILITATOR_URL` is `https://x402.org/facilitator` on testnets (it lists only test networks) and `https://facilitator.payai.network` on mainnet. At startup the server reads the facilitator's `/supported` list and leaves out of the 402 any rail it cannot settle, with a warning. Check `/supported` of the facilitator you choose before going live.
+- A default install therefore takes test USDC on both rails. Payments go to `PAY_TO_ADDRESS` and `SOLANA_PAY_TO_ADDRESS`, which default to public receive addresses of the suite, not yours. Set both before you switch to mainnet. The startup banner prints a note while the defaults are active.
+- The Solana 402 entry carries `extra.feePayer`, the facilitator's fee payer from its `/supported` list, so a stock x402 v2 SVM client can build the transfer and the buyer needs USDC but no SOL. The browser checkout builds the transaction through `/api/x402-checkout`.
 
 ## Configuration
 
@@ -85,11 +85,10 @@ Copy `.env.example` to `.env`. Everything is optional.
 |---|---|---|
 | `PAY_TO_ADDRESS` | suite public Base address | USDC receive address on Base |
 | `SOLANA_PAY_TO_ADDRESS` | suite public Solana address | USDC receive address on Solana |
-| `NETWORK` | `base-sepolia` | `base-sepolia` or `base` |
-| `SOLANA_NETWORK` | mainnet (`solana`) | `devnet` selects `solana-devnet` |
-| `FACILITATOR_URL` | `https://x402.org/facilitator` | Facilitator for the Base rail |
-| `SOLANA_FACILITATOR_URL` | `https://facilitator.payai.network` | Facilitator for the Solana rail |
-| `SOLANA_RPC_URL` | public mainnet or devnet RPC | Advertised to Solana clients and used by the browser checkout |
+| `NETWORK` | `base-sepolia` | `base-sepolia` or `base`, or a CAIP-2 id; sent to buyers as CAIP-2 |
+| `SOLANA_NETWORK` | follows `NETWORK` (Devnet with Base Sepolia, mainnet with Base) | `devnet`, `mainnet-beta` or a CAIP-2 id |
+| `FACILITATOR_URL` | `https://x402.org/facilitator` on testnets, `https://facilitator.payai.network` on mainnet | Facilitator for both rails |
+| `SOLANA_RPC_URL` | public mainnet RPC | Mainnet RPC the browser checkout uses to build the Solana transfer |
 | `SOLANA_DEVNET_RPC_URL` | none | Devnet RPC for the browser checkout |
 | `SIGNING_SECRET` | `x402-queue-dev-secret-do-not-use-in-prod` | HMAC key for position tokens, claims and artifacts |
 | `PUBLIC_BASE_URL` | request host | Origin for `resource` in challenges and `positionUrl` in tickets |
@@ -114,7 +113,7 @@ The Solana browser path needs one server route, because Phantom signs serialized
 - [skill.md](skill.md): agent-facing description of the endpoints, prices, schemas and both rails.
 - [/.well-known/x402](public/.well-known/x402): payment manifest served by the app, for indexers such as [x402scan.com](https://x402scan.com) and [agentic.market](https://agentic.market). Deploy publicly and submit your base URL to be discovered.
 - [examples/mcp-tool.md](examples/mcp-tool.md): wrap the endpoints as Claude tools, including a free polling loop.
-- [examples/agent-client.ts](examples/agent-client.ts): the watch, join, poll loop with `x402-fetch` on the Base rail, including a forged-token rejection.
+- [examples/agent-client.ts](examples/agent-client.ts): the watch, join, poll loop with `@x402/fetch` on the Base rail, including a forged-token rejection.
 - [docs/agents.md](docs/agents.md): agent guide. Coding agents: see [AGENTS.md](AGENTS.md).
 
 ## FAQ
@@ -129,7 +128,7 @@ No. The payment settles to `PAY_TO_ADDRESS` or `SOLANA_PAY_TO_ADDRESS` when the 
 
 ### Which chains and wallets work?
 
-USDC on Base (`base-sepolia` by default, `base` with `NETWORK=base`) and on Solana (mainnet by default, `solana-devnet` with `SOLANA_NETWORK=devnet`). Agents use any x402 v1 client. People use the bundled checkout page with MetaMask on Base or Phantom, Solflare or Backpack on Solana.
+USDC on Base (Base Sepolia by default, Base mainnet with `NETWORK=base`) and on Solana (Devnet by default, mainnet with `NETWORK=base`). Agents use any x402 v2 client. A v1 client sending `X-PAYMENT` gets a 402 that asks it to upgrade. People use the bundled checkout page with MetaMask on Base or Phantom, Solflare or Backpack on Solana.
 
 ### Am I charged if the queue is full?
 

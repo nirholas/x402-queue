@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "x402-queue",
-    "version": "0.1.0",
-    "description": "Live waitlist server — pay to join a queue, receive a signed position token, auto-refund if never served. Seeing the wait is free; joining costs a $0.01 refundable hold and returns the signed token, position, ETA and a signed refund claim in the 200 body. Checking your position afterwards is free and unlimited. The paid route responds 402 with dual-rail PaymentRequirements (USDC on Base and on Solana) until an X-PAYMENT header carrying a signed payment is supplied.",
+    "version": "0.2.0",
+    "description": "Live waitlist server — pay to join a queue, receive a signed position token, auto-refund if never served. Seeing the wait is free; joining costs a $0.01 refundable hold and returns the signed token, position, ETA and a signed refund claim in the 200 body. Checking your position afterwards is free and unlimited. The paid route responds 402 with dual-rail PaymentRequirements (USDC on Base and on Solana) until a PAYMENT-SIGNATURE header carrying a signed payment is supplied.",
     "contact": {
       "name": "nirholas",
       "email": "nichxbt@gmail.com"
@@ -12,7 +12,7 @@
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
     },
-    "x-guidance": "Live waitlist server — pay to join a queue, receive a signed position token, auto-refund if never served. Every paid route answers an unpaid request with HTTP 402 and a list of accepted payments (USDC on Base or Solana — pick either), then returns the purchased artifact in the body of the same request once you retry with an X-PAYMENT header. Payment and delivery happen in one round trip; nothing is promised for later. POST /join ($0.01 refundable) returns signed queue-position token {position, eta, refundClaim} GET /position/:token (free) returns live position + serve/refund status"
+    "x-guidance": "Live waitlist server — pay to join a queue, receive a signed position token, auto-refund if never served. Every paid route answers an unpaid request with HTTP 402 and a list of accepted payments (USDC on Base or Solana — pick either), then returns the purchased artifact in the body of the same request once you retry with a PAYMENT-SIGNATURE header. Payment and delivery happen in one round trip; nothing is promised for later. POST /join ($0.01 refundable) returns signed queue-position token {position, eta, refundClaim} GET /position/:token (free) returns live position + serve/refund status"
   },
   "servers": [
     {
@@ -97,8 +97,8 @@
               }
             },
             "headers": {
-              "X-PAYMENT-RESPONSE": {
-                "description": "Base64 JSON settlement receipt: { success, transaction, network, payer }. Names the rail the payment settled on.",
+              "PAYMENT-RESPONSE": {
+                "description": "Base64 JSON x402 v2 SettleResponse (success, transaction, network, payer).",
                 "schema": {
                   "type": "string"
                 }
@@ -109,7 +109,15 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "402": {
-            "$ref": "#/components/responses/PaymentRequired"
+            "$ref": "#/components/responses/PaymentRequired",
+            "headers": {
+              "PAYMENT-REQUIRED": {
+                "description": "Base64 JSON x402 v2 PaymentRequired (same object as the body).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -120,10 +128,10 @@
         },
         "parameters": [
           {
-            "name": "X-PAYMENT",
+            "name": "PAYMENT-SIGNATURE",
             "in": "header",
             "required": false,
-            "description": "Base64-encoded signed x402 payment for one of the rails in accepts[]. Omit to receive the 402 challenge.",
+            "description": "Base64 JSON x402 v2 PaymentPayload.",
             "schema": {
               "type": "string"
             }
@@ -451,11 +459,11 @@
         }
       },
       "PaymentRequired": {
-        "description": "Payment required. `accepts` lists both rails (USDC on Base and USDC on Solana) — sign one and retry with X-PAYMENT.",
+        "description": "Payment required. `accepts` lists both rails (USDC on Base and USDC on Solana) — sign one and retry with PAYMENT-SIGNATURE.",
         "content": {
           "application/json": {
             "schema": {
-              "$ref": "#/components/schemas/PaymentRequirements"
+              "$ref": "#/components/schemas/PaymentRequired"
             }
           }
         }
@@ -866,74 +874,14 @@
       },
       "PaymentRequirements": {
         "type": "object",
-        "description": "x402 payment requirements returned with HTTP 402. `accepts` always carries BOTH rails — USDC on Base (EVM) and USDC on Solana. Pick one, sign it, retry with the X-PAYMENT header.",
-        "required": [
-          "x402Version",
-          "accepts"
-        ],
-        "properties": {
-          "x402Version": {
-            "type": "integer",
-            "example": 1
-          },
-          "error": {
-            "type": "string",
-            "example": "X-PAYMENT header is required"
-          },
-          "accepts": {
-            "type": "array",
-            "description": "One entry per accepted payment rail.",
-            "items": {
-              "$ref": "#/components/schemas/PaymentRail"
-            }
-          }
-        },
-        "example": {
-          "x402Version": 1,
-          "error": "X-PAYMENT header is required",
-          "accepts": [
-            {
-              "scheme": "exact",
-              "network": "base-sepolia",
-              "maxAmountRequired": "10000",
-              "resource": "https://YOUR-DEPLOYMENT.example.com/join",
-              "description": "Join a live waitlist with a refundable hold. Returns a signed queue-position token, your position and ETA, and a signed refund claim that auto-matures if you are never served",
-              "mimeType": "application/json",
-              "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
-              "maxTimeoutSeconds": 300,
-              "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
-              "extra": {
-                "name": "USDC",
-                "version": "2"
-              }
-            },
-            {
-              "scheme": "exact",
-              "network": "solana",
-              "maxAmountRequired": "10000",
-              "resource": "https://YOUR-DEPLOYMENT.example.com/join",
-              "description": "Join a live waitlist with a refundable hold. Returns a signed queue-position token, your position and ETA, and a signed refund claim that auto-matures if you are never served",
-              "mimeType": "application/json",
-              "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW",
-              "maxTimeoutSeconds": 300,
-              "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-              "extra": {
-                "rpcUrl": "https://api.mainnet-beta.solana.com"
-              }
-            }
-          ]
-        }
-      },
-      "PaymentRail": {
-        "type": "object",
-        "description": "A single accepted payment rail.",
+        "description": "One accepted payment option (x402 v2 PaymentRequirements).",
         "required": [
           "scheme",
           "network",
-          "maxAmountRequired",
-          "resource",
+          "amount",
+          "asset",
           "payTo",
-          "asset"
+          "maxTimeoutSeconds"
         ],
         "properties": {
           "scheme": {
@@ -944,19 +892,40 @@
           },
           "network": {
             "type": "string",
-            "enum": [
-              "base-sepolia",
-              "base",
-              "solana",
-              "solana-devnet"
-            ],
-            "description": "`base*` = EVM rail (EIP-3009), `solana*` = SVM rail (SPL transferChecked)."
+            "description": "CAIP-2 network id: eip155:8453 (Base), eip155:84532 (Base Sepolia), solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp (Solana), solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1 (Solana Devnet).",
+            "examples": [
+              "eip155:84532",
+              "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"
+            ]
           },
-          "maxAmountRequired": {
+          "amount": {
             "type": "string",
-            "description": "Atomic USDC units (6 decimals)."
+            "description": "Price in USDC atomic units (6 decimals): \"10000\" = $0.01."
           },
-          "resource": {
+          "asset": {
+            "type": "string",
+            "description": "USDC contract address (EVM) or SPL mint (Solana)."
+          },
+          "payTo": {
+            "type": "string",
+            "description": "Receive address (0x… for EVM, base58 for Solana)."
+          },
+          "maxTimeoutSeconds": {
+            "type": "integer"
+          },
+          "extra": {
+            "type": "object",
+            "description": "EVM: EIP-712 domain (`name`, `version`). Solana: `feePayer`, the facilitator account that pays the SOL network fee."
+          }
+        }
+      },
+      "ResourceInfo": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
             "type": "string",
             "format": "uri"
           },
@@ -966,25 +935,43 @@
           "mimeType": {
             "type": "string"
           },
-          "payTo": {
+          "serviceName": {
+            "type": "string"
+          }
+        }
+      },
+      "PaymentRequired": {
+        "type": "object",
+        "description": "x402 v2 PaymentRequired. Sent base64-encoded in the PAYMENT-REQUIRED header and as the JSON body.",
+        "required": [
+          "x402Version",
+          "resource",
+          "accepts"
+        ],
+        "properties": {
+          "x402Version": {
+            "type": "integer",
+            "enum": [
+              2
+            ]
+          },
+          "error": {
             "type": "string",
-            "description": "Merchant receive address on that network."
+            "example": "PAYMENT-SIGNATURE header is required"
           },
-          "maxTimeoutSeconds": {
-            "type": "integer"
+          "resource": {
+            "$ref": "#/components/schemas/ResourceInfo"
           },
-          "asset": {
-            "type": "string",
-            "description": "USDC contract address / SPL mint."
+          "accepts": {
+            "type": "array",
+            "description": "Both rails: USDC on Base and USDC on Solana. Pick one, sign it, retry with the PAYMENT-SIGNATURE header.",
+            "items": {
+              "$ref": "#/components/schemas/PaymentRequirements"
+            }
           },
-          "outputSchema": {
+          "extensions": {
             "type": "object",
-            "additionalProperties": true
-          },
-          "extra": {
-            "type": "object",
-            "additionalProperties": true,
-            "description": "EVM: EIP-712 domain. Solana: `rpcUrl` for building the transfer."
+            "description": "x402 extensions, e.g. `bazaar` discovery info."
           }
         }
       }

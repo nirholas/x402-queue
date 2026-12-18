@@ -22,16 +22,16 @@ context, read `GET /queues` (free), then join.
 
 ## Protocol version
 
-This service speaks **x402 v1**. Every challenge is
-`{ x402Version: 1, error, accepts: [...] }`, and each `accepts[]` entry carries
-`outputSchema.input` (how to call the route) and `outputSchema.output` (what
-comes back), generated from `openapi.json` so the two can never drift.
+This service speaks **x402 v2**. An unpaid request returns 402 with the
+`PaymentRequired` object `{ x402Version: 2, error, resource, accepts: [...], extensions }`
+in the base64 `PAYMENT-REQUIRED` header and as the JSON body. Networks are
+CAIP-2 ids (`eip155:84532`, `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1`), and
+`extensions.bazaar` says how to call the route (`info.input`) and what comes
+back (`info.output`), generated from `openapi.json` so the two can never drift.
 
-Discovery audits flag v1 as the older wire format; that is expected. x402 **v2**
-— payment options under `extensions.bazaar.schema` and CAIP-2 network ids — is a
-planned upgrade for agentcash compatibility. It is not adopted yet because the
-v2 challenge shape would break the v1 `x402-fetch` clients this repo ships as
-working examples.
+v1 clients (`x402-fetch`, `x402-axios` 1.x) send an `X-PAYMENT` header with a
+v1 payload; this server answers that with a 402 asking for `PAYMENT-SIGNATURE`.
+Use a v2 client such as `@x402/fetch`.
 
 ## Why the artifact is a claim, not a promise
 
@@ -54,48 +54,54 @@ The paid route answers an unpaid request with a `402` whose `accepts` array hold
 
 | Rail | `network` | Asset | payTo | How the client signs |
 |---|---|---|---|---|
-| EVM | `base-sepolia` (default) / `base` | USDC `0x036CbD53842c5426634e7929541eC2318f3dCF7e` | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` | EIP-3009 `transferWithAuthorization` — pure client-side signature |
-| Solana | `solana` (default) / `solana-devnet` | USDC `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` | SPL `transferChecked`, signed as a serialized transaction |
+| EVM | `eip155:84532` Base Sepolia (default) / `eip155:8453` Base | USDC `0x036CbD53842c5426634e7929541eC2318f3dCF7e` (Base Sepolia) | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` | EIP-3009 `transferWithAuthorization` — pure client-side signature |
+| Solana | `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` Devnet (default) / `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` mainnet | USDC `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` (Devnet) | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` | SPL `transferChecked`, signed as a serialized transaction; `extra.feePayer` pays the SOL fee |
 
-Each rail is verified and settled by its own facilitator setting. The EVM rail
-defaults to `https://x402.org/facilitator`, which lists only test networks, and
-the Solana rail to `https://facilitator.payai.network` (both overridable). The
-PayAI facilitator also lists `base`, so `NETWORK=base` with
-`FACILITATOR_URL=https://facilitator.payai.network` is the Base mainnet setup.
-The `X-PAYMENT-RESPONSE` receipt names the rail the payment actually settled on.
-Ignore the entry you can't pay; the server does not care which one you choose.
+Solana follows the EVM side: Devnet next to Base Sepolia, mainnet next to Base
+(`NETWORK=base`). One facilitator verifies and settles both rails:
+`https://x402.org/facilitator` on testnets and `https://facilitator.payai.network`
+on mainnet unless `FACILITATOR_URL` is set; a rail the facilitator cannot settle
+is left out of `accepts`. The `PAYMENT-RESPONSE` receipt names the network the
+payment actually settled on. Ignore the entry you can't pay; the server does not
+care which one you choose.
 
 Settlement is deferred until the handler returns `2xx`, so a join that fails
 (`409 QUEUE_FULL`) costs your agent nothing.
 
 ## Paying
 
-Any x402 client works. With `x402-fetch` (EVM rail):
+Any x402 v2 client works. With `@x402/fetch` (EVM rail):
 
 ```ts
-import { wrapFetchWithPayment, decodeXPaymentResponse } from "x402-fetch";
+import { decodePaymentResponseHeader } from "@x402/core/http";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { x402Client, wrapFetchWithPayment } from "@x402/fetch";
 import { privateKeyToAccount } from "viem/accounts";
 
-const payFetch = wrapFetchWithPayment(fetch, privateKeyToAccount(KEY));
+const client = new x402Client().register("eip155:*", new ExactEvmScheme(privateKeyToAccount(KEY)));
+const payFetch = wrapFetchWithPayment(fetch, client);
 const res = await payFetch(`${BASE}/join`, {
   method: "POST",
   headers: { "content-type": "application/json" },
   body: JSON.stringify({ queue: "dining-room", name: "Agent Ada", party: 2 }),
 });
 const ticket = await res.json();                          // token + eta + refundClaim
-const receipt = decodeXPaymentResponse(res.headers.get("x-payment-response")!);
+const receipt = decodePaymentResponseHeader(res.headers.get("PAYMENT-RESPONSE")!);
 
 // everything after this is free
 const pos = await fetch(ticket.positionUrl).then((r) => r.json());
 ```
 
-The client handles the 402 → sign → retry loop automatically. Cap per-call spend
-with the `maxValue` argument.
+The client handles the 402 → sign → retry loop automatically. Cap spend with
+`client.onBeforePaymentCreation`, which sees `selectedRequirements.amount` before
+anything is signed (see [`examples/mcp-tool.md`](https://github.com/nirholas/x402-queue/blob/main/examples/mcp-tool.md)).
 
-On the **Solana rail**, pick the `accepts[]` entry whose `network` starts with
-`solana`, build an SPL `transferChecked` to its `payTo` for `maxAmountRequired`
-atomic units of the `asset` mint (USDC, 6 decimals), sign it, and send the base64
-x402 envelope in `X-PAYMENT`. Browser agents can reuse the checkout helper this
+On the **Solana rail**, register `ExactSvmScheme` from `@x402/svm/exact/client`
+for `"solana:*"` on the same `x402Client`. By hand: pick the `accepts[]` entry
+whose `network` starts with `solana:`, build an SPL `transferChecked` to its
+`payTo` for `amount` atomic units of the `asset` mint (USDC, 6 decimals) with
+`extra.feePayer` as fee payer, sign it, and send the base64 x402 v2
+`PaymentPayload` in `PAYMENT-SIGNATURE`. Browser agents can reuse the checkout helper this
 server mounts at `POST /api/x402-checkout?action=prepare` (build) and
 `?action=encode` (wrap) — see
 [`examples/agent-client.ts`](https://github.com/nirholas/x402-queue/blob/main/examples/agent-client.ts).
@@ -111,7 +117,7 @@ server mounts at `POST /api/x402-checkout?action=prepare` (build) and
 | `graceMinutes` | how long the holder has to appear once `status` turns `called` |
 | `positionUrl` | a ready-made free status link, handy to hand to a human |
 | `signature` | venue HMAC over the artifact — dispute evidence |
-| `X-PAYMENT-RESPONSE` header | settlement receipt (tx hash/signature + network) — your proof of payment, on either rail |
+| `PAYMENT-RESPONSE` header | settlement receipt `{ success, transaction, network, payer }` — your proof of payment, on either rail |
 
 Treat `token` like a ticket stub: it is a bearer credential, so keep it out of
 shared transcripts.

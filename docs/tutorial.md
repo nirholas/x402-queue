@@ -74,21 +74,23 @@ curl -si -X POST http://localhost:4025/join \
   -d '{"queue":"dining-room","name":"Ada","party":2}' | head -20
 ```
 
-You get `HTTP/1.1 402 Payment Required` and a JSON body whose `accepts[]` array
-has **two entries** — one per rail:
+You get `HTTP/1.1 402 Payment Required` with the x402 v2 challenge in the base64
+`PAYMENT-REQUIRED` header and, as the same object, in the JSON body. Its
+`accepts[]` array has **two entries** — one per rail:
 
 ```bash
 curl -s -X POST http://localhost:4025/join \
-  | jq '.accepts[] | {network, payTo, asset, maxAmountRequired}'
+  | jq '.accepts[] | {network, payTo, asset, amount}'
 ```
 
 ```json
-{ "network": "base-sepolia", "payTo": "0x40252CFD…", "asset": "0x036CbD53…", "maxAmountRequired": "10000" }
-{ "network": "solana",       "payTo": "WwwuGbqH…",  "asset": "EPjFWdd5…",  "maxAmountRequired": "10000" }
+{ "network": "eip155:84532",                            "payTo": "0x40252CFD…", "asset": "0x036CbD53…", "amount": "10000" }
+{ "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1", "payTo": "WwwuGbqH…",  "asset": "4zMMC9sr…",  "amount": "10000" }
 ```
 
 Each entry states the exact amount (atomic USDC units, 6 decimals), the token
-address, the recipient, and the network. This is the whole protocol: the 402 *is*
+address, the recipient, and the network as a CAIP-2 id (`eip155:84532` is Base
+Sepolia, `solana:EtWTRABZ…` is Solana Devnet). This is the whole protocol: the 402 *is*
 the price list, and it quotes in two currencies of the same dollar.
 
 ## 5. Fund a client wallet
@@ -99,8 +101,8 @@ fund it with **Base Sepolia USDC** from <https://faucet.circle.com>. A few cents
 worth is plenty.
 
 **Solana rail:** any wallet holding USDC works — Phantom in the browser demo, or
-a keypair in an agent. Set `SOLANA_NETWORK=devnet` to test against devnet USDC
-instead of mainnet.
+a keypair in an agent. With the default `NETWORK=base-sepolia` the Solana rail is
+Devnet, so use Devnet USDC (also from <https://faucet.circle.com>).
 
 ## 6. Join the list
 
@@ -114,8 +116,8 @@ PRIVATE_KEY=0xYourFundedKey npm run client
 2. pick a queue that is accepting joins,
 3. pay **$0.01** for `POST /join`,
 4. print the artifact — position, ETA and its basis, the signed token, and the
-   signed refund claim — plus the decoded `X-PAYMENT-RESPONSE` settlement
-   receipt, which names the rail and the transaction,
+   signed refund claim — plus the decoded `PAYMENT-RESPONSE` settlement
+   receipt `{ success, transaction, network, payer }`,
 5. read `GET /position/:token` (free), then show a forged token being rejected
    and an early refund claim being refused with its reason,
 6. drive the operator routes: call the next party, mark them served, and show the
@@ -198,13 +200,14 @@ Agent clients build their own transaction and never touch that route.
 
 ## 12. Going to mainnet
 
-1. Set `NETWORK=base` (the Solana rail already defaults to mainnet — set
-   `SOLANA_NETWORK=devnet` if you want it on devnet instead).
-2. Point `FACILITATOR_URL` at a facilitator whose `/supported` lists `base` for
-   x402 v1 `exact`. `https://facilitator.payai.network` does, and it is also the
-   default for the Solana rail (`SOLANA_FACILITATOR_URL`), so one facilitator
-   can serve both. The default `https://x402.org/facilitator` lists only test
-   networks.
+1. Set `NETWORK=base`. The Solana rail follows it to mainnet unless
+   `SOLANA_NETWORK` says otherwise.
+2. The facilitator follows too: with mainnet networks and no `FACILITATOR_URL`,
+   the server uses `https://facilitator.payai.network`, which settles Base and
+   Solana mainnet. To use another one, set `FACILITATOR_URL` to a facilitator
+   whose `/supported` lists x402 v2 `exact` for both networks; a rail it does not
+   list is left out of the 402 at startup. (`https://x402.org/facilitator` lists
+   only test networks.)
 3. Replace the public Solana RPC: set `SOLANA_RPC_URL` to a dedicated endpoint
    (Helius / Triton / QuickNode). The default is rate-limited and will fail
    under load.
